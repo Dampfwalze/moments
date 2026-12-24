@@ -38,9 +38,13 @@ video {
   flex-shrink: 0;
   object-fit: cover;
   border-radius: 0.125cm;
-  will-change: box-shadow, margin, transform, width;
   height: 100%;
   margin: 0 0.0625cm;
   box-sizing: content-box;
   background-color: #222;
+}
+
+.highlight {
+  z-index: 1;
+  box-shadow: 0 0 1cm #000;
 }

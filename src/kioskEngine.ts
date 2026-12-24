@@ -1,5 +1,4 @@
 import { ImmichService } from "./immichService";
-import type { KioskAsset } from "./types";
 
 interface KioskOptions {
   highlightScale: number;
@@ -24,7 +23,14 @@ export const DefaultOptions: KioskOptions = {
   rowHeight: 200,
 };
 
-// Helper type for our grid items
+// Keep a zoomed photo inside the viewport, or center it if it cannot fit.
+function zoomOffset(start: number, size: number, viewport: number, scale: number) {
+  const center = start + size / 2;
+  const radius = size * scale / 2;
+  if (radius * 2 > viewport) return viewport / 2 - center;
+  return Math.max(radius, Math.min(center, viewport - radius)) - center;
+}
+
 type KioskMediaElement = HTMLImageElement | HTMLVideoElement;
 
 export class KioskEngine {
@@ -124,283 +130,111 @@ export class KioskEngine {
 
         if (widthOfRow >= window.innerWidth) break;
 
-        try {
-          // Append during filling; center-only insertion is for animated additions.
-          const element = await this.loadAndInsertAsset(selectedRow, []);
-          if (!element) break;
-          // For initial fill, we don't want the "pop" animation state left over
-          this.resetStyle(element);
-        } catch (e) {
-          // Break inner loop if loading fails or no assets
-          break;
-        }
+        const element = await this.loadAsset();
+        if (!element) break;
+        selectedRow.appendChild(element);
       }
     }
   }
 
   private async processNextIteration() {
-    if (this.options.allowedRelativeWidthFromCenterForAdditions >= 0.5) {
-      throw new Error("Allowed width too large");
-    }
-
-    const selectedRow = this.rowElements[Math.floor(Math.random() * this.rowElements.length)];
-    // Select both images and videos
-    const mediaInRow = Array.from(selectedRow.querySelectorAll("img, video")) as KioskMediaElement[];
-
-    const element = await this.loadAndInsertAsset(selectedRow, mediaInRow);
+    const row = this.rowElements[Math.floor(Math.random() * this.rowElements.length)];
+    const element = await this.loadAsset();
     if (!element) {
-      // No asset loaded (maybe empty queue), wait a bit
       await this.sleep(500);
       return;
     }
 
-    // Get dimensions regardless of element type
-    const { width: naturalWidth, height: naturalHeight } = this.getMediaDimensions(element);
+    // Measure the old positions, then insert at full size in a single layout.
+    const neighbors = Array.from(row.querySelectorAll<KioskMediaElement>("img, video"));
+    const left = neighbors.map(item => item.getBoundingClientRect().left);
+    const radius = this.options.allowedRelativeWidthFromCenterForAdditions * window.innerWidth;
+    const central = neighbors.filter((_, i) => Math.abs(left[i] - window.innerWidth / 2) <= radius);
+    const sibling = central[Math.floor(Math.random() * central.length)]
+      ?? neighbors[Math.floor(neighbors.length / 2)] ?? null;
+    row.insertBefore(element, sibling);
 
-    // CSS pixels scale with browser zoom, just like the row height.
-    const width = (selectedRow.getBoundingClientRect().height / naturalHeight) * naturalWidth;
+    const rect = element.getBoundingClientRect();
+    const shifts = neighbors.map((item, i) => left[i] - item.getBoundingClientRect().left);
+    const scale = this.options.highlightScale;
+    const x = zoomOffset(rect.left, rect.width, window.innerWidth, scale);
+    const y = zoomOffset(rect.top, rect.height, window.innerHeight, scale);
+    const zoom = `translate(${x}px, ${y}px) scale(${scale})`;
 
-    await this.animatePopUp(element, width);
+    // Only transforms change during playback. The shadow is painted once.
+    element.classList.add("highlight");
+    element.style.transform = zoom;
+    const duration = this.options.popUpDuration;
+    const slides = neighbors.map((item, i) => this.move(item, `translateX(${shifts[i]}px)`, duration));
+    await Promise.all([...slides, this.move(element, "translate(0px, 0px) scale(0)", duration)]);
     await this.sleep(this.options.highlightDuration);
 
-    await Promise.all([
-      this.animatePopDown(element, width),
-      this.removeOutOfViewportAssets(selectedRow),
-    ]);
-
-    this.resetStyle(element);
+    await this.settleRow(element, neighbors, zoom);
   }
 
-  private async loadAndInsertAsset(
-    row: HTMLDivElement,
-    siblingsInRow: KioskMediaElement[]
-  ): Promise<KioskMediaElement | null> {
-
-    let element: KioskMediaElement;
-
-    // Insertion Logic
-    if (siblingsInRow.length > 0) {
-      const viewportWidth = window.innerWidth;
-      const validSiblings = siblingsInRow.filter((el) => {
-        const left = el.getBoundingClientRect().left;
-        const rel = this.options.allowedRelativeWidthFromCenterForAdditions;
-        return (
-          left >= (0.5 - rel) * viewportWidth &&
-          left <= (0.5 + rel) * viewportWidth
-        );
-      });
-
-      // A single wide photo can span the whole row without a central edge.
-      const sibling = validSiblings[Math.floor(Math.random() * validSiblings.length)]
-        ?? siblingsInRow[Math.floor(siblingsInRow.length / 2)];
-
-      const asset = this.service.getNextImage(this.displayedIds);
-      if (!asset) return null;
-
-      this.displayedIds.add(asset.id);
-
-      // Create specific element based on type
-      if (asset.type === 'VIDEO') {
-        const vid = document.createElement("video");
-        vid.muted = true;
-        vid.autoplay = true;
-        vid.loop = true;
-        vid.playsInline = true;
-        vid.dataset.immichId = asset.id;
-        element = vid;
-      } else {
-        element = document.createElement("img");
-        element.dataset.immichId = asset.id;
+  private async settleRow(element: KioskMediaElement, neighbors: KioskMediaElement[], zoom: string) {
+    // Removing offscreen items recenters the flex row. Slide the remaining
+    // items back from their previous positions while the highlight shrinks.
+    const outside = neighbors.filter(item => {
+      const bounds = item.getBoundingClientRect();
+      return bounds.right < 0 || bounds.left > window.innerWidth;
+    });
+    const oldLeft = element.offsetLeft;
+    for (const item of outside) this.removeAsset(item);
+    const delta = oldLeft - element.offsetLeft;
+    element.style.removeProperty("transform");
+    const shift = `translateX(${delta}px)`;
+    const down = this.options.popDownDuration;
+    const animations = [this.move(element, `${shift} ${zoom}`, down)];
+    if (delta) {
+      for (const item of neighbors) {
+        if (item.isConnected) animations.push(this.move(item, shift, down));
       }
-
-      row.insertBefore(element, sibling);
-
-      // Initialize styles
-      element.style.boxShadow = "none";
-      element.style.margin = "0 0";
-      element.style.transform = "none";
-      element.style.width = "0";
-      element.style.zIndex = "1";
-
-      return this.loadAssetData(element, asset);
-
-    } else {
-      // Empty row case
-      const asset = this.service.getNextImage(this.displayedIds);
-      if (!asset) return null;
-
-      this.displayedIds.add(asset.id);
-
-      if (asset.type === 'VIDEO') {
-        const vid = document.createElement("video");
-        vid.muted = true;
-        vid.autoplay = true;
-        vid.loop = true;
-        vid.playsInline = true;
-        vid.dataset.immichId = asset.id;
-        element = vid;
-      } else {
-        element = document.createElement("img");
-        element.dataset.immichId = asset.id;
-      }
-
-      row.appendChild(element);
-
-      // Initialize styles
-      element.style.boxShadow = "none";
-      element.style.margin = "0 0";
-      element.style.transform = "none";
-      element.style.width = "0";
-      element.style.zIndex = "1";
-
-      return this.loadAssetData(element, asset);
     }
+    await Promise.all(animations);
+    element.classList.remove("highlight");
   }
 
-  private async loadAssetData(element: KioskMediaElement, asset: KioskAsset): Promise<KioskMediaElement | null> {
+  private async move(element: KioskMediaElement, from: string, duration: number) {
+    const animation = element.animate(
+      [{ transform: from }, { transform: element.style.transform || "none" }],
+      { duration, easing: this.options.easing }
+    );
+    await animation.finished;
+  }
+
+  private async loadAsset(): Promise<KioskMediaElement | null> {
+    const asset = this.service.getNextImage(this.displayedIds);
+    if (!asset) return null;
+
+    const element = document.createElement(asset.type === "VIDEO" ? "video" : "img");
+    element.dataset.immichId = asset.id;
+    this.displayedIds.add(asset.id);
     try {
-      let blobUrl: string;
-
-      if (asset.type === 'VIDEO' && element instanceof HTMLVideoElement) {
-        blobUrl = await this.service.fetchVideoBlob(asset);
-        element.src = blobUrl;
-
+      if (element instanceof HTMLVideoElement) {
+        element.muted = true;
+        element.autoplay = true;
+        element.loop = true;
+        element.playsInline = true;
+        const url = await this.service.fetchVideoBlob(asset);
+        element.dataset.blobUrl = url;
         await new Promise<void>((resolve, reject) => {
-          // For video, we wait for loadeddata so we have dimensions
           element.onloadeddata = () => resolve();
-          element.onerror = (e) => reject(e);
+          element.onerror = reject;
+          element.src = url;
         });
       } else {
-        // Assume Image
-        blobUrl = await this.service.fetchImageBlob(asset);
-        element.src = blobUrl;
-
-        await new Promise<void>((resolve, reject) => {
-          element.onload = () => resolve();
-          element.onerror = (e) => reject(e);
-        });
+        const url = await this.service.fetchImageBlob(asset);
+        element.dataset.blobUrl = url;
+        element.src = url;
+        await element.decode();
       }
-
-      // Tag element for cleanup later
-      element.dataset.blobUrl = blobUrl;
-
-      // Calculate Transform Origin
-      const rect = element.getBoundingClientRect();
-      const { width: naturalWidth, height: naturalHeight } = this.getMediaDimensions(element);
-
-      const targetWidth = (rect.height / naturalHeight) * naturalWidth;
-      const scaledWidth = targetWidth * this.options.highlightScale;
-      const scaledHeight = rect.height * this.options.highlightScale;
-
-      const virtualTop = rect.y - (scaledHeight - rect.height) / 2;
-      const virtualBottom = rect.bottom + (scaledHeight - rect.height) / 2;
-      const virtualLeft = rect.x - (scaledWidth - targetWidth) / 2;
-      const virtualRight = rect.right + (scaledWidth - targetWidth) / 2;
-
-      let vOrigin = "center";
-      if (virtualTop < 0) vOrigin = "top";
-      else if (virtualBottom > window.innerHeight) vOrigin = "bottom";
-
-      let hOrigin = "center";
-      if (virtualLeft < 0) hOrigin = "left";
-      else if (virtualRight > window.innerWidth) hOrigin = "right";
-
-      element.style.transformOrigin = `${vOrigin} ${hOrigin}`;
-
       return element;
-
-    } catch (e) {
-      console.error("Failed to load asset data", e);
-      element.remove();
+    } catch (error) {
+      console.error("Failed to load asset data", error);
+      this.removeAsset(element);
       return null;
     }
-  }
-
-  private getMediaDimensions(element: KioskMediaElement): { width: number, height: number } {
-    if (element instanceof HTMLVideoElement) {
-      return { width: element.videoWidth, height: element.videoHeight };
-    }
-    return { width: element.naturalWidth, height: element.naturalHeight };
-  }
-
-  private async animatePopUp(element: KioskMediaElement, widthPx: number) {
-    const animation = element.animate(
-      [
-        {
-          boxShadow: "0 0 1cm transparent",
-          margin: "0 0",
-          transform: "none",
-          width: "0",
-        },
-        {
-          boxShadow: `0 0 1cm #000000, 0 0 0 ${1 / this.options.highlightScale}px rgba(0, 0, 0, 0.25)`,
-          margin: "0 0.0625cm",
-          transform: `scale(${this.options.highlightScale})`,
-          width: `${widthPx}px`,
-        },
-      ],
-      {
-        duration: this.options.popUpDuration,
-        fill: "forwards",
-        easing: this.options.easing,
-      }
-    );
-    await animation.finished;
-    animation.commitStyles();
-  }
-
-  private async animatePopDown(element: KioskMediaElement, widthPx: number) {
-    const animation = element.animate(
-      [
-        {
-          boxShadow: "0 0 1cm #000000",
-          transform: `scale(${this.options.highlightScale})`,
-          width: `${widthPx}px`,
-        },
-        {
-          boxShadow: "0 0 1cm transparent",
-          transform: "none",
-          width: `${widthPx}px`,
-        },
-      ],
-      {
-        duration: this.options.popDownDuration,
-        fill: "forwards",
-        easing: this.options.easing,
-      }
-    );
-    await animation.finished;
-    animation.commitStyles();
-  }
-
-  private async removeOutOfViewportAssets(row: HTMLDivElement) {
-    // Select both images and videos
-    const assets = Array.from(row.querySelectorAll("img, video")) as KioskMediaElement[];
-
-    const outOfView = assets.filter(el => {
-      const rect = el.getBoundingClientRect();
-      return rect.right < 0 || rect.left > window.innerWidth;
-    });
-
-    const promises = outOfView.map(async (el) => {
-      const width = el.getBoundingClientRect().width;
-      const anim = el.animate(
-        [
-          { margin: "0 0.0625cm", width: `${width}px` },
-          { margin: "0 0", width: "0" },
-        ],
-        {
-          duration: this.options.popDownDuration,
-          fill: "forwards",
-          easing: this.options.easing,
-        }
-      );
-      await anim.finished;
-
-      this.removeAsset(el);
-    });
-
-    await Promise.all(promises);
   }
 
   private removeAsset(element: KioskMediaElement) {
@@ -408,15 +242,6 @@ export class KioskEngine {
     if (element.dataset.blobUrl) URL.revokeObjectURL(element.dataset.blobUrl);
     if (element.dataset.immichId) this.displayedIds.delete(element.dataset.immichId);
     element.remove();
-  }
-
-  private resetStyle(element: KioskMediaElement) {
-    element.style.removeProperty("box-shadow");
-    element.style.removeProperty("margin");
-    element.style.removeProperty("transform");
-    element.style.removeProperty("transform-origin");
-    element.style.removeProperty("width");
-    element.style.removeProperty("z-index");
   }
 
   private sleep(ms: number) {

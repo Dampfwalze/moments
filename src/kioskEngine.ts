@@ -39,6 +39,7 @@ export class KioskEngine {
   private isRunning = false;
   private rowElements: HTMLDivElement[] = [];
   private displayedIds = new Set<string>();
+  private nextAsset?: Promise<KioskMediaElement | null>;
   private needsLayoutUpdate = false;
   private readonly handleResize = () => {
     this.needsLayoutUpdate = true;
@@ -83,6 +84,10 @@ export class KioskEngine {
 
   public stop() {
     this.isRunning = false;
+    this.nextAsset?.then(element => {
+      if (element) this.removeAsset(element);
+    });
+    this.nextAsset = undefined;
     window.removeEventListener('resize', this.handleResize);
     // Show cursor again if stopped
     document.body.classList.remove('no-cursor');
@@ -133,15 +138,23 @@ export class KioskEngine {
         const element = await this.loadAsset();
         if (!element) break;
         selectedRow.appendChild(element);
+        if (element instanceof HTMLVideoElement) void element.play().catch(console.error);
       }
     }
   }
 
   private async processNextIteration() {
     const row = this.rowElements[Math.floor(Math.random() * this.rowElements.length)];
-    const element = await this.loadAsset();
+    const pending = this.nextAsset;
+    this.nextAsset = undefined;
+    const element = await pending ?? await this.loadAsset();
     if (!element) {
       await this.sleep(500);
+      return;
+    }
+
+    if (!this.isRunning) {
+      this.removeAsset(element);
       return;
     }
 
@@ -161,12 +174,26 @@ export class KioskEngine {
     const y = zoomOffset(rect.top, rect.height, window.innerHeight, scale);
     const zoom = `translate(${x}px, ${y}px) scale(${scale})`;
 
-    // Only transforms change during playback. The shadow is painted once.
+    // Hold the row in its old positions for one paint. A nonzero opacity
+    // lets the browser rasterize the photo at highlight size before it moves.
     element.classList.add("highlight");
     element.style.transform = zoom;
+    element.style.opacity = "0.001";
+    element.style.willChange = "transform, opacity";
+    const offsets = shifts.map(shift => `translateX(${shift}px)`);
+    neighbors.forEach((item, i) => { item.style.transform = offsets[i]; });
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+    element.style.removeProperty("opacity");
+    if (element instanceof HTMLVideoElement) void element.play().catch(console.error);
+    for (const item of neighbors) item.style.removeProperty("transform");
     const duration = this.options.popUpDuration;
-    const slides = neighbors.map((item, i) => this.move(item, `translateX(${shifts[i]}px)`, duration));
+    const slides = neighbors.map((item, i) => this.move(item, offsets[i], duration));
     await Promise.all([...slides, this.move(element, "translate(0px, 0px) scale(0)", duration)]);
+    element.style.removeProperty("will-change");
+
+    // Reuse the decoded element, with only one extra asset held in memory.
+    if (this.isRunning) this.nextAsset = this.loadAsset();
     await this.sleep(this.options.highlightDuration);
 
     await this.settleRow(element, neighbors, zoom);
@@ -213,7 +240,7 @@ export class KioskEngine {
     try {
       if (element instanceof HTMLVideoElement) {
         element.muted = true;
-        element.autoplay = true;
+        element.preload = "auto";
         element.loop = true;
         element.playsInline = true;
         const url = await this.service.fetchVideoBlob(asset);
@@ -226,6 +253,7 @@ export class KioskEngine {
       } else {
         const url = await this.service.fetchImageBlob(asset);
         element.dataset.blobUrl = url;
+        element.decoding = "async";
         element.src = url;
         await element.decode();
       }

@@ -14,7 +14,14 @@ const keyInput = document.getElementById("apiKey") as HTMLInputElement;
 const albumInput = document.getElementById("albumId") as HTMLInputElement;
 const libraryInput = document.getElementById("libraryId") as HTMLInputElement;
 const rowsInput = document.getElementById("rows") as HTMLInputElement;
-const params = new URLSearchParams(location.hash.slice(1));
+// Accept both URL-encoded keys and literal + characters in shell-built URLs.
+const params = new URLSearchParams(location.hash.slice(1).replace(/\+/g, "%2B"));
+const urlKey = params.get("key")?.trim();
+if (params.has("key")) {
+  params.delete("key");
+  const fragment = params.toString();
+  history.replaceState(null, "", location.pathname + location.search + (fragment ? "#" + fragment : ""));
+}
 const urlRows = parseRows(params.get("rows"));
 const startBtn = document.getElementById("startBtn") as HTMLButtonElement;
 
@@ -23,7 +30,9 @@ async function setup() {
   const config = response.ok ? await response.json() : {};
   urlInput.value = config.proxy ? "/" : localStorage.getItem(KEY_BASE_URL) || "";
   urlInput.hidden = !!config.proxy;
-  keyInput.value = config.serverKey ? "" : localStorage.getItem(KEY_API_KEY) || "";
+  // Only send fragment credentials through the configured same-origin proxy.
+  const castKey = config.proxy && !config.serverKey ? urlKey : undefined;
+  keyInput.value = config.serverKey ? "" : castKey || localStorage.getItem(KEY_API_KEY) || "";
   keyInput.hidden = !!config.serverKey;
 
   const preset = config.albumIds?.length || config.libraryIds?.length;
@@ -31,10 +40,10 @@ async function setup() {
   libraryInput.value = preset ? config.libraryIds.join(",") : localStorage.getItem(KEY_LIBRARY_ID) || "";
   albumInput.disabled = libraryInput.disabled = !!config.serverKey;
 
-  const savedRows = parseRows(localStorage.getItem("moments_rows"));
+  const savedRows = urlKey || config.serverKey ? undefined : parseRows(localStorage.getItem("moments_rows"));
   rowsInput.value = String(urlRows ?? config.rows ?? savedRows ?? "");
 
-  if (config.serverKey && !params.has("setup")) startBtn.click();
+  if ((config.serverKey || (castKey && preset)) && !params.has("setup")) startBtn.click();
   else setupDiv.classList.remove("hidden");
 }
 
@@ -51,9 +60,9 @@ startBtn.addEventListener("click", async () => {
     return;
   }
 
-  if (!urlRows && !keyInput.hidden) localStorage.setItem("moments_rows", rowsInput.value);
-  if (!urlInput.hidden) localStorage.setItem(KEY_BASE_URL, baseUrl);
-  if (!keyInput.hidden) {
+  if (!keyInput.hidden && !urlKey) {
+    if (!urlRows) localStorage.setItem("moments_rows", rowsInput.value);
+    if (!urlInput.hidden) localStorage.setItem(KEY_BASE_URL, baseUrl);
     localStorage.setItem(KEY_API_KEY, apiKey);
     localStorage.setItem(KEY_ALBUM_ID, albumIds.join(","));
     localStorage.setItem(KEY_LIBRARY_ID, libraryIds.join(","));

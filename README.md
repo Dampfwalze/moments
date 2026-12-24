@@ -53,7 +53,15 @@ With [CATT](https://github.com/skorokithakis/catt) on your computer, you can lau
 catt -d "Living Room" cast_site 'https://moments.example.com/#rows=3'
 ```
 
-The Chromecast must be able to reach Moments. Configure a server key and sources for automatic startup. Casting a URL does not copy your browser credentials. To mirror an already configured browser session, use tab casting instead.
+The Chromecast must be able to reach Moments. For automatic startup, configure `IMMICH_URL` and at least one source on the NAS. You can set a server key or supply a per-launch key in the URL fragment. A server key takes precedence.
+
+```sh
+printf '%s' "${IMMICH_API_KEY:?Set IMMICH_API_KEY first}" |
+  python3 -c 'import sys, urllib.parse; print("https://moments.example.com/#rows=3&key=" + urllib.parse.quote(sys.stdin.read(), safe=""))' |
+  catt -d "Living Room" cast_site - >/dev/null
+```
+
+**CATT prints the URL and DashCast receives the key.** The example encodes the key and suppresses standard output. Use a dedicated read-only key. Moments removes the key from the page URL and skips local storage writes for that launch. Reloading requires the key again. To avoid sharing the key with DashCast, use the server key or mirror a Chrome tab.
 
 
 Open the wall in Chrome on a computer on the same Wi-Fi as the Chromecast. Choose **⋮ → Cast, save, and share → Cast**, select **Cast tab** under Sources and choose the TV. Keep the computer awake and the tab open. The NAS does not initiate casting. [Google's instructions](https://support.google.com/chrome/answer/3228332?co=GENIE.Platform%3DDesktop)

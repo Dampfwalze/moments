@@ -12,8 +12,10 @@ body {
   grid-template-columns: 100vw;
   grid-auto-rows: var(--row-height, 200px);
   align-content: start;
-  row-gap: 0.125cm;
-  margin: 0.0625cm 0;
+  --gap: 0.125cm;
+  row-gap: var(--gap);
+  margin: calc(var(--gap) / 2) 0;
+  height: calc(100vh - var(--gap));
 }
 
 body.no-cursor {

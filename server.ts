@@ -1,6 +1,9 @@
+import { parseRows } from './src/rows';
 import { parseIds, sourceFilter } from './src/sources';
 
 const { IMMICH_URL, IMMICH_API_KEY } = Bun.env;
+const rows = parseRows(Bun.env.MOMENTS_ROWS);
+if (Bun.env.MOMENTS_ROWS && !rows) console.warn('Ignoring invalid MOMENTS_ROWS (expected 1–20)');
 const albumIds = parseIds(Bun.env.IMMICH_ALBUM_IDS);
 const libraryIds = parseIds(Bun.env.IMMICH_LIBRARY_IDS);
 const base = IMMICH_URL?.replace(/(\/api)?\/?$/, '/api');
@@ -18,7 +21,7 @@ const cache = { 'Cache-Control': 'private, no-store' };
 async function handle(request: Request) {
   const { pathname } = new URL(request.url);
   if (pathname === '/api/config') {
-    return Response.json({ proxy: !!base, serverKey: !!IMMICH_API_KEY, albumIds, libraryIds }, { headers: cache });
+    return Response.json({ proxy: !!base, serverKey: !!IMMICH_API_KEY, albumIds, libraryIds, rows }, { headers: cache });
   }
   if (pathname === '/' || pathname === '/index.html') return new Response(Bun.file('dist/index.html'));
   if (/^\/assets\/[\w.-]+\.(js|css)$/.test(pathname)) return new Response(Bun.file('dist' + pathname));

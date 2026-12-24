@@ -39,7 +39,22 @@ Use either list or both. The wall combines matches and deduplicates by asset ID.
 2. For albums, copy each UUID from its Immich album URL.
 3. Under **Account Settings → API Keys**, create a dedicated key for a user with access to the selected sources. Grant `asset.read` and `asset.view`, plus `album.read` when using albums. Keep the key private. Docker administrators can inspect server environment variables.
 
+## Photo size
+
+Set `MOMENTS_ROWS=3` in Dockhand or enter a row count in the setup form. Choose 1–20 rows. Fewer rows make photos larger. The wall fits the rows to the viewport as it resizes. Leave the field blank for the original automatic layout with 200 px rows.
+
+Open `/#rows=2` to override the default for one launch. The URL takes precedence over the environment, then the saved browser setting. You can edit the value before starting. Use `/#setup` to open the form even when a server key normally starts the wall automatically.
+
 ## Chromecast
+
+With [CATT](https://github.com/skorokithakis/catt) on your computer, you can launch the wall through DashCast with a specific row count.
+
+```sh
+catt -d "Living Room" cast_site 'https://moments.example.com/#rows=3'
+```
+
+The Chromecast must be able to reach Moments. Configure a server key and sources for automatic startup. Casting a URL does not copy your browser credentials. To mirror an already configured browser session, use tab casting instead.
+
 
 Open the wall in Chrome on a computer on the same Wi-Fi as the Chromecast. Choose **⋮ → Cast, save, and share → Cast**, select **Cast tab** under Sources and choose the TV. Keep the computer awake and the tab open. The NAS does not initiate casting. [Google's instructions](https://support.google.com/chrome/answer/3228332?co=GENIE.Platform%3DDesktop)
 

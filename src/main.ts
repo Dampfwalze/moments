@@ -1,3 +1,4 @@
+import { parseRows } from "./rows";
 import { parseIds } from "./sources";
 import { DefaultOptions, KioskEngine } from "./kioskEngine";
 import { ImmichService } from "./immichService";
@@ -12,6 +13,9 @@ const urlInput = document.getElementById("baseUrl") as HTMLInputElement;
 const keyInput = document.getElementById("apiKey") as HTMLInputElement;
 const albumInput = document.getElementById("albumId") as HTMLInputElement;
 const libraryInput = document.getElementById("libraryId") as HTMLInputElement;
+const rowsInput = document.getElementById("rows") as HTMLInputElement;
+const params = new URLSearchParams(location.hash.slice(1));
+const urlRows = parseRows(params.get("rows"));
 const startBtn = document.getElementById("startBtn") as HTMLButtonElement;
 
 async function setup() {
@@ -27,11 +31,16 @@ async function setup() {
   libraryInput.value = preset ? config.libraryIds.join(",") : localStorage.getItem(KEY_LIBRARY_ID) || "";
   albumInput.disabled = libraryInput.disabled = !!config.serverKey;
 
-  if (config.serverKey) startBtn.click();
+  const savedRows = parseRows(localStorage.getItem("moments_rows"));
+  rowsInput.value = String(urlRows ?? config.rows ?? savedRows ?? "");
+
+  if (config.serverKey && !params.has("setup")) startBtn.click();
   else setupDiv.classList.remove("hidden");
 }
 
 startBtn.addEventListener("click", async () => {
+  if (!rowsInput.reportValidity()) return;
+  const rows = parseRows(rowsInput.value);
   const baseUrl = urlInput.value.trim();
   const apiKey = keyInput.value.trim();
   const albumIds = parseIds(albumInput.value);
@@ -42,6 +51,7 @@ startBtn.addEventListener("click", async () => {
     return;
   }
 
+  if (!urlRows && !keyInput.hidden) localStorage.setItem("moments_rows", rowsInput.value);
   if (!urlInput.hidden) localStorage.setItem(KEY_BASE_URL, baseUrl);
   if (!keyInput.hidden) {
     localStorage.setItem(KEY_API_KEY, apiKey);
@@ -57,7 +67,7 @@ startBtn.addEventListener("click", async () => {
     // Start polling in background
     await service.startPolling(libraryIds.length ? 300_000 : 5000);
 
-    const engine = new KioskEngine(service, DefaultOptions);
+    const engine = new KioskEngine(service, { ...DefaultOptions, rows });
     engine.start();
   } catch (error) {
     console.error(error);

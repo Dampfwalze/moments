@@ -9,6 +9,7 @@ interface KioskOptions {
   allowedRelativeWidthFromCenterForAdditions: number;
   easing: string;
   rowHeight: number;
+  rows?: number;
 }
 
 const baseDuration = 1250;
@@ -84,6 +85,9 @@ export class KioskEngine {
   private setupGrid() {
     document.body.innerHTML = '';
     this.rowElements = [];
+    if (this.options.rows) {
+      document.body.style.gridTemplateRows = `repeat(${this.options.rows}, minmax(0, 1fr))`;
+    }
     document.body.style.setProperty('--row-height', `${this.options.rowHeight}px`);
     this.updateGrid();
   }
@@ -93,7 +97,7 @@ export class KioskEngine {
     const style = getComputedStyle(document.body);
     const gap = parseFloat(style.rowGap);
     const availableHeight = window.innerHeight - parseFloat(style.marginTop);
-    const rowCount = Math.max(1, Math.ceil((availableHeight + gap) / (this.options.rowHeight + gap)));
+    const rowCount = this.options.rows ?? Math.max(1, Math.ceil((availableHeight + gap) / (this.options.rowHeight + gap)));
 
     while (this.rowElements.length > rowCount) {
       const row = this.rowElements.pop()!;
@@ -186,9 +190,9 @@ export class KioskEngine {
         );
       });
 
-      if (validSiblings.length === 0) return null;
-
-      const sibling = validSiblings[Math.floor(Math.random() * validSiblings.length)];
+      // A single wide photo can span the whole row without a central edge.
+      const sibling = validSiblings[Math.floor(Math.random() * validSiblings.length)]
+        ?? siblingsInRow[Math.floor(siblingsInRow.length / 2)];
 
       const asset = this.service.getNextImage(this.displayedIds);
       if (!asset) return null;

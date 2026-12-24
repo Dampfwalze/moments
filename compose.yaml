@@ -5,6 +5,7 @@ services:
     pull_policy: build
     restart: unless-stopped
     environment:
+      MOMENTS_ROWS: ${MOMENTS_ROWS:-}
       IMMICH_URL: ${IMMICH_URL:-}
       IMMICH_API_KEY: ${IMMICH_API_KEY:-}
       IMMICH_LIBRARY_IDS: ${IMMICH_LIBRARY_IDS:-}

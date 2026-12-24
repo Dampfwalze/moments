@@ -165,6 +165,10 @@ export class KioskEngine {
     const central = neighbors.filter((_, i) => Math.abs(left[i] - window.innerWidth / 2) <= radius);
     const sibling = central[Math.floor(Math.random() * central.length)]
       ?? neighbors[Math.floor(neighbors.length / 2)] ?? null;
+    const prepared = element.classList.contains("preparing");
+    element.classList.remove("preparing");
+    element.style.removeProperty("height");
+    element.style.removeProperty("transform");
     row.insertBefore(element, sibling);
 
     const rect = element.getBoundingClientRect();
@@ -174,29 +178,46 @@ export class KioskEngine {
     const y = zoomOffset(rect.top, rect.height, window.innerHeight, scale);
     const zoom = `translate(${x}px, ${y}px) scale(${scale})`;
 
-    // Hold the row in its old positions for one paint. A nonzero opacity
-    // lets the browser rasterize the photo at highlight size before it moves.
     element.classList.add("highlight");
     element.style.transform = zoom;
-    element.style.opacity = "0.001";
-    element.style.willChange = "transform, opacity";
     const offsets = shifts.map(shift => `translateX(${shift}px)`);
-    neighbors.forEach((item, i) => { item.style.transform = offsets[i]; });
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    if (!prepared) {
+      // Only the first photo (or a failed prefetch) needs a warm-up frame here.
+      element.classList.add("warming");
+      neighbors.forEach((item, i) => { item.style.transform = offsets[i]; });
+      await this.nextPaint();
+      for (const item of neighbors) item.style.removeProperty("transform");
+    }
 
-    element.style.removeProperty("opacity");
+    element.classList.remove("warming");
     if (element instanceof HTMLVideoElement) void element.play().catch(console.error);
-    for (const item of neighbors) item.style.removeProperty("transform");
     const duration = this.options.popUpDuration;
     const slides = neighbors.map((item, i) => this.move(item, offsets[i], duration));
     await Promise.all([...slides, this.move(element, "translate(0px, 0px) scale(0)", duration)]);
-    element.style.removeProperty("will-change");
 
     // Reuse the decoded element, with only one extra asset held in memory.
-    if (this.isRunning) this.nextAsset = this.loadAsset();
+    if (this.isRunning) this.nextAsset = this.prepareNext(row);
     await this.sleep(this.options.highlightDuration);
 
     await this.settleRow(element, neighbors, zoom);
+  }
+
+  private nextPaint() {
+    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }
+
+  private async prepareNext(row: HTMLDivElement) {
+    const element = await this.loadAsset();
+    if (!element || !this.isRunning) return element;
+
+    // Give the browser a paint at full highlight size during the hold.
+    // Keep this outside the grid so it cannot change the current layout.
+    element.style.height = `${row.getBoundingClientRect().height}px`;
+    element.style.transform = `scale(${this.options.highlightScale})`;
+    element.classList.add("preparing", "warming");
+    document.body.appendChild(element);
+    await this.nextPaint();
+    return element;
   }
 
   private async settleRow(element: KioskMediaElement, neighbors: KioskMediaElement[], zoom: string) {
@@ -212,14 +233,27 @@ export class KioskEngine {
     element.style.removeProperty("transform");
     const shift = `translateX(${delta}px)`;
     const down = this.options.popDownDuration;
-    const animations = [this.move(element, `${shift} ${zoom}`, down)];
+    // Fade a separate layer so the blur itself never changes per frame.
+    const shadow = document.createElement("div");
+    shadow.className = "shadow";
+    shadow.style.left = `${element.offsetLeft}px`;
+    shadow.style.width = `${element.getBoundingClientRect().width}px`;
+    element.before(shadow);
+    element.classList.add("settling");
+    const from = `${shift} ${zoom}`;
+    const fade = shadow.animate(
+      [{ transform: from, opacity: 1 }, { transform: "none", opacity: 0 }],
+      { duration: down, easing: this.options.easing }
+    );
+    const animations = [this.move(element, from, down)];
     if (delta) {
       for (const item of neighbors) {
         if (item.isConnected) animations.push(this.move(item, shift, down));
       }
     }
-    await Promise.all(animations);
-    element.classList.remove("highlight");
+    await Promise.all([...animations, fade.finished]);
+    shadow.remove();
+    element.classList.remove("highlight", "settling");
   }
 
   private async move(element: KioskMediaElement, from: string, duration: number) {

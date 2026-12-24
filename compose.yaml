@@ -1,0 +1,25 @@
+services:
+  moments:
+    build: .
+    image: moments:local
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      IMMICH_URL: ${IMMICH_URL:-}
+      IMMICH_API_KEY: ${IMMICH_API_KEY:-}
+      IMMICH_LIBRARY_IDS: ${IMMICH_LIBRARY_IDS:-}
+      IMMICH_ALBUM_IDS: ${IMMICH_ALBUM_IDS:-}
+    networks: [traefik]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.moments.rule: Host(`${MOMENTS_HOST:?Set MOMENTS_HOST}`)
+      traefik.http.routers.moments.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.moments.tls: "true"
+      traefik.http.routers.moments.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-}
+      traefik.http.services.moments.loadbalancer.server.port: "8080"
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

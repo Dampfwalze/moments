@@ -1,3 +1,4 @@
+import { sourceFilter } from './sources';
 import {
   defaults,
   searchAssets,
@@ -34,10 +35,11 @@ export class ImmichService {
   }
 
   /**
-   * Starts polling the album for new content.
+   * Starts polling the selected sources for new content.
    */
   public async startPolling(intervalMs: number = 5000) {
     await this.refreshAssets();
+    if (!this.isConnected) throw new Error("Initial Immich search failed");
     setInterval(() => {
       this.refreshAssets(true).catch(console.error);
     }, intervalMs);
@@ -57,7 +59,7 @@ export class ImmichService {
       do {
         const response = await searchAssets({
           metadataSearchDto: {
-            filter: { albumIds: { any: [this.config.albumId] } },
+            filter: sourceFilter(this.config.albumIds, this.config.libraryIds),
             size: 1000,
             withExif: true,
             cursor,
@@ -75,8 +77,8 @@ export class ImmichService {
         if (!this.fetchedIds.has(asset.id)) {
 
           // Extract dimensions from EXIF, default to 1920x1080 if missing
-          const width = asset.exifInfo?.exifImageWidth || 1920;
-          const height = asset.exifInfo?.exifImageHeight || 1080;
+          const width = asset.width || asset.exifInfo?.exifImageWidth || 1920;
+          const height = asset.height || asset.exifInfo?.exifImageHeight || 1080;
 
           // Determine type based on SDK enum
           const type = asset.type === AssetTypeEnum.Video ? 'VIDEO' : 'IMAGE';
@@ -101,7 +103,7 @@ export class ImmichService {
       // Update status after the complete refresh succeeds
       this.isConnected = true;
     } catch (err) {
-      console.error("Error polling Immich album:", err);
+      console.error("Error polling Immich:", err);
       // Update status on failure
       this.isConnected = false;
     }
@@ -147,9 +149,9 @@ export class ImmichService {
     }
 
     // 2. Fallback: Random old asset that is not yet shown
-    const notShownIds = this.availableAssets.difference(displayedIds)
-    if (notShownIds.size > 0) {
-      return [...notShownIds][Math.floor(Math.random() * notShownIds.size)];
+    const unseen = [...this.availableAssets].filter(asset => !displayedIds.has(asset.id));
+    if (unseen.length > 0) {
+      return unseen[Math.floor(Math.random() * unseen.length)];
     }
 
     // 3. Fallback: Random old asset

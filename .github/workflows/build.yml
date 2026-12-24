@@ -13,6 +13,7 @@ env:
 
 jobs:
   publish:
+    if: github.repository == 'HULKs/moments'
     name: Build and push image
     runs-on: ubuntu-latest
     steps:
@@ -27,7 +28,7 @@ jobs:
           image: ${{ env.IMAGE_NAME }}
           tags: ${{ env.IMAGE_TAGS }}
           containerfiles: |
-            ./Containerfile
+            ./Dockerfile
 
       - name: Push to ghcr.io
         id: push-to-registry

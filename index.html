@@ -43,7 +43,7 @@
     </style>
   </head>
   <body>
-    <div id="setup">
+    <div id="setup" class="hidden">
       <h2>Immich Kiosk Setup</h2>
       <input
         type="text"
@@ -51,7 +51,8 @@
         placeholder="Server URL (e.g. https://immich.example.com)"
       />
       <input type="password" id="apiKey" placeholder="API Key" />
-      <input type="text" id="albumId" placeholder="Album ID (UUID)" />
+      <input type="text" id="albumId" placeholder="Album IDs (comma-separated)" />
+      <input type="text" id="libraryId" placeholder="Library IDs (comma-separated)" />
       <button id="startBtn">Start Slideshow</button>
     </div>
     <script type="module" src="/src/main.ts"></script>

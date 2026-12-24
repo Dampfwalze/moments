@@ -12,5 +12,6 @@ export interface KioskAsset {
 export interface KioskConfig {
   baseUrl: string;
   apiKey: string;
-  albumId: string;
+  albumIds: string[];
+  libraryIds: string[];
 }

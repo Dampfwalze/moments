@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { parseIds, sourceFilter } from './src/sources';
+import { excludeAlbums, parseIds, sourceFilter } from './src/sources';
 
 test('excludes albums from a library without adding an album source', () => {
   expect(sourceFilter(parseIds(' -private, -hidden, -private '), ['library'])).toEqual({
@@ -28,4 +28,11 @@ test('never expands an exclusion-only selection to all accessible photos', () =>
   expect(() => sourceFilter(['-private'], [])).toThrow();
   expect(() => sourceFilter(['-'], ['library'])).toThrow();
   expect(sourceFilter(['party'], [])).toEqual({ albumIds: { any: ['party'] } });
+});
+
+test('per-launch exclusions preserve configured sources without affecting other viewers', () => {
+  const configured = sourceFilter(['party', '-private'], []);
+  const selection = excludeAlbums(configured, ['private', 'hidden']);
+  expect(selection.albumIds).toEqual({ any: ['party'], none: ['private', 'hidden'] });
+  expect(configured.albumIds).toEqual({ any: ['party'], none: ['private'] });
 });

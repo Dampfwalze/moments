@@ -49,6 +49,8 @@ Set `MOMENTS_ROWS=3` in Dockhand or enter a row count in the setup form. Choose 
 
 Open `/#rows=2` to override the default for one launch. The URL takes precedence over the environment, then the saved browser setting. You can edit the value before starting. Use `/#setup` to open the form even when a server key normally starts the wall automatically.
 
+For one launch, append `#albums=-hidden-uuid,-private-uuid` or combine settings with `#rows=3&albums=-hidden-uuid`. These exclusions apply in addition to the configured selection. With a browser or Cast key, positive IDs also add albums. With a server key, only exclusions are accepted. Use a fresh page load or restart the cast after changing the URL.
+
 ## Chromecast
 
 With [CATT](https://github.com/skorokithakis/catt) on your computer, you can launch the wall through DashCast with a specific row count.

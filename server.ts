@@ -1,5 +1,5 @@
 import { parseRows } from './src/rows';
-import { parseIds, sourceFilter } from './src/sources';
+import { excludeAlbums, parseIds, sourceFilter } from './src/sources';
 
 const { IMMICH_URL, IMMICH_API_KEY } = Bun.env;
 const rows = parseRows(Bun.env.MOMENTS_ROWS);
@@ -32,10 +32,15 @@ async function handle(request: Request) {
 
   if (pathname === '/api/search/metadata' && request.method === 'POST') {
     const query = await request.json();
-    // Never let a browser choose the scope of a server-side key.
+    // A client may only narrow the server key's configured selection.
+    const exclusions = query.filter?.albumIds?.none ?? [];
+    if (!Array.isArray(exclusions) || !exclusions.every(id => typeof id === 'string')) {
+      return Response.json({ message: 'Invalid album exclusions' }, { status: 400 });
+    }
+    const selection = filter ? excludeAlbums(filter, exclusions) : query.filter;
     const response = await fetch(base + '/search/metadata', {
       method: 'POST', headers, redirect: 'error',
-      body: JSON.stringify({ filter: filter ?? query.filter, size: 1000, cursor: query.cursor }),
+      body: JSON.stringify({ filter: selection, size: 1000, cursor: query.cursor }),
     });
     if (!response.ok) return new Response(null, { status: response.status });
 

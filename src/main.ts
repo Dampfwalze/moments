@@ -22,6 +22,7 @@ if (params.has("key")) {
   const fragment = params.toString();
   history.replaceState(null, "", location.pathname + location.search + (fragment ? "#" + fragment : ""));
 }
+const urlAlbums = parseIds(params.getAll("albums").join(","));
 const urlRows = parseRows(params.get("rows"));
 const startBtn = document.getElementById("startBtn") as HTMLButtonElement;
 
@@ -36,14 +37,17 @@ async function setup() {
   keyInput.hidden = !!config.serverKey;
 
   const preset = config.albumIds?.length || config.libraryIds?.length;
-  albumInput.value = preset ? config.albumIds.join(",") : localStorage.getItem(KEY_ALBUM_ID) || "";
+  const defaults = preset ? config.albumIds : parseIds(localStorage.getItem(KEY_ALBUM_ID) || "");
+  const additions = config.serverKey ? urlAlbums.filter(id => id.startsWith("-")) : urlAlbums;
+  albumInput.value = [...new Set([...defaults, ...additions])].join(",");
   libraryInput.value = preset ? config.libraryIds.join(",") : localStorage.getItem(KEY_LIBRARY_ID) || "";
   albumInput.disabled = libraryInput.disabled = !!config.serverKey;
 
   const savedRows = urlKey || config.serverKey ? undefined : parseRows(localStorage.getItem("moments_rows"));
   rowsInput.value = String(urlRows ?? config.rows ?? savedRows ?? "");
 
-  if ((config.serverKey || (castKey && preset)) && !params.has("setup")) startBtn.click();
+  const hasSource = libraryInput.value || parseIds(albumInput.value).some(id => !id.startsWith("-"));
+  if ((config.serverKey || (castKey && hasSource)) && !params.has("setup")) startBtn.click();
   else setupDiv.classList.remove("hidden");
 }
 
@@ -69,7 +73,7 @@ startBtn.addEventListener("click", async () => {
     if (!urlRows) localStorage.setItem("moments_rows", rowsInput.value);
     if (!urlInput.hidden) localStorage.setItem(KEY_BASE_URL, baseUrl);
     localStorage.setItem(KEY_API_KEY, apiKey);
-    localStorage.setItem(KEY_ALBUM_ID, albumIds.join(","));
+    if (!urlAlbums.length) localStorage.setItem(KEY_ALBUM_ID, albumIds.join(","));
     localStorage.setItem(KEY_LIBRARY_ID, libraryIds.join(","));
   }
 

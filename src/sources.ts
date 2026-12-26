@@ -18,6 +18,11 @@ export function sourceFilter(albumIds: string[], libraryIds: string[]): SearchFi
 
   // Apply exclusions to the entire selection, including matches from other sources.
   const filter: SearchFilter = sources.length === 1 ? sources[0] : { or: sources };
-  if (excluded.length) filter.albumIds = { ...filter.albumIds, none: excluded };
-  return filter;
+  return excludeAlbums(filter, excluded);
+}
+
+export function excludeAlbums(filter: SearchFilter, excluded: string[] = []): SearchFilter {
+  if (!excluded.length) return filter;
+  const none = [...new Set([...(filter.albumIds?.none ?? []), ...excluded])];
+  return { ...filter, albumIds: { ...filter.albumIds, none } };
 }

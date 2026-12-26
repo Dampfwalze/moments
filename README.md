@@ -31,7 +31,11 @@ All Immich variables can be left blank for the original browser setup. The brows
 | `IMMICH_URL` | Fixed server address for the proxy. Required when using a server key. |
 | `IMMICH_API_KEY` | Optional server key. Starts the wall automatically and requires a configured source. Without it, the form remembers the entered key in browser local storage. |
 | `IMMICH_LIBRARY_IDS` | Comma-separated external library UUIDs. Includes photos. |
-| `IMMICH_ALBUM_IDS` | Comma-separated album UUIDs. Includes photos and videos. |
+| `IMMICH_ALBUM_IDS` | Comma-separated album UUIDs. Prefix an ID with `-` to exclude that album. |
+
+For example, set `IMMICH_LIBRARY_IDS=library-uuid` and `IMMICH_ALBUM_IDS=-hidden-uuid` to show the library without the hidden album. Use `IMMICH_ALBUM_IDS=party-uuid,-hidden-uuid,-private-uuid` to include another album and exclude two. Replace the placeholders with actual UUIDs. The same syntax works in the setup form.
+
+Exclusions win across all libraries and albums. Include at least one library or positive album ID. Grant `album.read` for exclusions too. After editing album membership, reload the wall or restart casting to apply removals.
 
 Use either list or both. The wall combines matches and deduplicates by asset ID. The lists are editable defaults in manual mode and enforced by Bun in server-key mode. Library searches refresh every five minutes. Album-only searches refresh every five seconds. The wall prioritizes new items and randomly selects older ones. Reload to clear removed items from the browser's rotation.
 

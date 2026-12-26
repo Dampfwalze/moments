@@ -55,8 +55,13 @@ startBtn.addEventListener("click", async () => {
   const albumIds = parseIds(albumInput.value);
   const libraryIds = parseIds(libraryInput.value);
 
-  if (!baseUrl || (!keyInput.hidden && !apiKey) || !(albumIds.length || libraryIds.length)) {
-    alert("Enter the server, API key and at least one album or library.");
+  if (!baseUrl || (!keyInput.hidden && !apiKey) || !(libraryIds.length || albumIds.some(id => !id.startsWith("-")))) {
+    alert("Enter the server, API key and at least one included album or library.");
+    return;
+  }
+
+  if (albumIds.includes("-")) {
+    alert("Enter an album ID after the minus sign.");
     return;
   }
 

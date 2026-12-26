@@ -51,7 +51,8 @@
         placeholder="Server URL (e.g. https://immich.example.com)"
       />
       <input type="password" id="apiKey" placeholder="API Key" />
-      <input type="text" id="albumId" placeholder="Album IDs (comma-separated)" />
+      <input type="text" id="albumId" placeholder="Album IDs (comma-separated)" aria-describedby="albumHint" />
+      <small id="albumHint">Prefix an album ID with <code>-</code> to exclude it.</small>
       <input type="text" id="libraryId" placeholder="Library IDs (comma-separated)" />
       <label for="rows">Rows</label>
       <input type="number" id="rows" min="1" max="20" placeholder="Auto (200 px per row)" />

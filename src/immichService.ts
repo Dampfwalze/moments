@@ -39,7 +39,6 @@ export class ImmichService {
    */
   public async startPolling(intervalMs: number = 5000) {
     await this.refreshAssets();
-    if (!this.isConnected) throw new Error("Initial Immich search failed");
     setInterval(() => {
       this.refreshAssets(true).catch(console.error);
     }, intervalMs);
@@ -106,6 +105,7 @@ export class ImmichService {
       console.error("Error polling Immich:", err);
       // Update status on failure
       this.isConnected = false;
+      if (!pushToNew) throw err;
     }
   }
 

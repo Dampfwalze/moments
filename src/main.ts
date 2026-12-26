@@ -1,3 +1,4 @@
+import { isHttpError, isMalformedResponseError } from "@immich/sdk";
 import { parseRows } from "./rows";
 import { parseIds } from "./sources";
 import { DefaultOptions, KioskEngine } from "./kioskEngine";
@@ -26,9 +27,32 @@ const urlAlbums = parseIds(params.getAll("albums").join(","));
 const urlRows = parseRows(params.get("rows"));
 const startBtn = document.getElementById("startBtn") as HTMLButtonElement;
 
+const errorText = document.getElementById("error")!;
+
+function showSetup(message = "") {
+  errorText.textContent = message;
+  setupDiv.classList.remove("hidden");
+}
+
+function searchError(error: unknown): string {
+  if (!isHttpError(error) && !isMalformedResponseError(error)) {
+    return "Could not start the wall. Check the connection to Moments and Immich.";
+  }
+
+  const prefix = `Immich search failed (HTTP ${error.status}).`;
+  switch (error.status) {
+    case 400: return `${prefix} Check the album and library UUIDs. Use -UUID for each excluded album.`;
+    case 401: return `${prefix} Check that the API key is valid.`;
+    case 403: return `${prefix} Check access to every album and the asset.read and album.read permissions.`;
+    case 502: return `${prefix} Check the Immich URL and Moments container logs.`;
+    default: return `${prefix} Check the Moments container logs.`;
+  }
+}
+
 async function setup() {
   const response = await fetch('/api/config');
-  const config = response.ok ? await response.json() : {};
+  if (!response.ok) return showSetup(`Could not load configuration (HTTP ${response.status}).`);
+  const config = await response.json();
   urlInput.value = config.proxy ? "/" : localStorage.getItem(KEY_BASE_URL) || "";
   urlInput.hidden = !!config.proxy;
   // Only send fragment credentials through the configured same-origin proxy.
@@ -47,12 +71,14 @@ async function setup() {
   rowsInput.value = String(urlRows ?? config.rows ?? savedRows ?? "");
 
   const hasSource = libraryInput.value || parseIds(albumInput.value).some(id => !id.startsWith("-"));
-  if ((config.serverKey || (castKey && hasSource)) && !params.has("setup")) startBtn.click();
-  else setupDiv.classList.remove("hidden");
+  if (params.has("setup")) return showSetup();
+  if (config.serverKey || (castKey && hasSource)) return startWall();
+  if (urlKey === "") return showSetup("The URL key is empty. Check IMMICH_API_KEY.");
+  showSetup();
 }
 
-startBtn.addEventListener("click", async () => {
-  if (!rowsInput.reportValidity()) return;
+async function startWall() {
+  if (!rowsInput.checkValidity()) return showSetup("Choose a whole number of rows from 1 to 20.");
   const rows = parseRows(rowsInput.value);
   const baseUrl = urlInput.value.trim();
   const apiKey = keyInput.value.trim();
@@ -60,13 +86,11 @@ startBtn.addEventListener("click", async () => {
   const libraryIds = parseIds(libraryInput.value);
 
   if (!baseUrl || (!keyInput.hidden && !apiKey) || !(libraryIds.length || albumIds.some(id => !id.startsWith("-")))) {
-    alert("Enter the server, API key and at least one included album or library.");
-    return;
+    return showSetup("Enter the server, API key and at least one included album or library.");
   }
 
   if (albumIds.includes("-")) {
-    alert("Enter an album ID after the minus sign.");
-    return;
+    return showSetup("Enter an album ID after the minus sign.");
   }
 
   if (!keyInput.hidden && !urlKey) {
@@ -89,9 +113,9 @@ startBtn.addEventListener("click", async () => {
     engine.start();
   } catch (error) {
     console.error(error);
-    alert("Failed to start kiosk. Check console for details.");
-    setupDiv.classList.remove("hidden");
+    showSetup(searchError(error));
   }
-});
+}
 
-setup().catch(() => setupDiv.classList.remove("hidden"));
+startBtn.addEventListener("click", startWall);
+setup().catch(() => showSetup("Could not load Moments settings. Check the connection and reload."));

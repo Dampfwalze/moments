@@ -42,7 +42,10 @@ async function handle(request: Request) {
       method: 'POST', headers, redirect: 'error',
       body: JSON.stringify({ filter: selection, size: 1000, cursor: query.cursor }),
     });
-    if (!response.ok) return new Response(null, { status: response.status });
+    if (!response.ok) {
+      console.error(`Immich metadata search failed (HTTP ${response.status})`);
+      return Response.json({ message: 'Immich search failed' }, { status: response.status });
+    }
 
     const { assets } = await response.json();
     if (!('nextCursor' in assets)) throw new Error('Immich v3 search required');
@@ -72,6 +75,6 @@ Bun.serve({
   fetch: handle,
   error(error) {
     console.error(error.message);
-    return new Response(null, { status: 502 });
+    return Response.json({ message: "Immich proxy failed" }, { status: 502 });
   },
 });

@@ -25,6 +25,13 @@
       #setup.hidden {
         display: none;
       }
+      #error {
+        color: #ffb4a9;
+        max-width: min(90vw, 36rem);
+        text-align: center;
+        margin: 0.6rem 0;
+      }
+      #error:empty { display: none; }
       input {
         padding: 10px;
         margin: 5px;
@@ -56,6 +63,7 @@
       <input type="text" id="libraryId" placeholder="Library IDs (comma-separated)" />
       <label for="rows">Rows</label>
       <input type="number" id="rows" min="1" max="20" placeholder="Auto (200 px per row)" />
+      <div id="error" role="alert"></div>
       <button id="startBtn">Start Slideshow</button>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -41,7 +41,16 @@ function searchError(error: unknown): string {
 
   const prefix = `Immich search failed (HTTP ${error.status}).`;
   switch (error.status) {
-    case 400: return `${prefix} Check the album and library UUIDs. Use -UUID for each excluded album.`;
+    case 400: {
+      const data = isHttpError(error) ? error.data : undefined;
+      if (data?.message?.includes("album.read")) {
+        return `${prefix} Album missing or inaccessible. Share the album with the API key owner, or create it in that account.`;
+      }
+      const issue = data?.errors?.[0];
+      if (issue?.path?.length) return `${prefix} ${issue.path.join(".")}: ${issue.message}`;
+      if (data?.message && data.message !== "Immich search failed") return `${prefix} ${data.message}`;
+      return `${prefix} Check album IDs and access for the API key owner.`;
+    }
     case 401: return `${prefix} Check that the API key is valid.`;
     case 403: return `${prefix} Check access to every album and the asset.read and album.read permissions.`;
     case 502: return `${prefix} Check the Immich URL and Moments container logs.`;

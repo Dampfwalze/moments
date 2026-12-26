@@ -43,8 +43,15 @@ async function handle(request: Request) {
       body: JSON.stringify({ filter: selection, size: 1000, cursor: query.cursor }),
     });
     if (!response.ok) {
-      console.error(`Immich metadata search failed (HTTP ${response.status})`);
-      return Response.json({ message: 'Immich search failed' }, { status: response.status });
+      // Preserve Immich's validation details without forwarding headers or raw error pages.
+      const error = response.status === 400 ? await response.json().catch(() => null) : null;
+      const message = typeof error?.message === 'string' ? error.message.slice(0, 250) : 'Immich search failed';
+      const errors = Array.isArray(error?.errors) ? error.errors.slice(0, 3).map(({ path, message }) => ({
+        path: Array.isArray(path) ? path : [],
+        message: String(message).slice(0, 200),
+      })) : [];
+      console.error(`Immich metadata search failed (HTTP ${response.status}):`, message, errors);
+      return Response.json({ message, errors }, { status: response.status, headers: cache });
     }
 
     const { assets } = await response.json();
